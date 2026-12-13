@@ -5,7 +5,7 @@
 // itself is never deleted; only the artefacts this script owns inside it
 // are refreshed.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -22,7 +22,27 @@ function refreshCopy(sourceName: string): void {
   cpSync(source, target, { recursive: true });
 }
 
+function checkHandInInputs(): void {
+  const problems: string[] = [];
+  if (!existsSync(join(here, 'game', 'index.html'))) {
+    problems.push('game/index.html is missing, so there is no playable page to hand in');
+  }
+  const shotsDir = join(here, 'screenshots');
+  const imageNames = existsSync(shotsDir)
+    ? readdirSync(shotsDir).filter((name) => /\.(png|jpe?g|webp)$/i.test(name))
+    : [];
+  if (imageNames.length < 3 || imageNames.length > 4) {
+    problems.push(
+      `screenshots/ must hold 3-4 images, but ${imageNames.length} were found`,
+    );
+  }
+  if (problems.length > 0) {
+    throw new Error(`Lantern Tide hand-in aborted:\n- ${problems.join('\n- ')}`);
+  }
+}
+
 function main(): void {
+  checkHandInInputs();
   mkdirSync(outputDir, { recursive: true });
   refreshCopy('game');
   refreshCopy('screenshots');
@@ -34,7 +54,14 @@ function main(): void {
     game_path_max_bytes: 1000,
   });
   writeFileSync(join(outputDir, 'dossier.json'), dossier);
-  console.log(`Lantern Tide hand-in written to ${outputDir}`);
+  const dossierBytes = Buffer.byteLength(dossier);
+  const copiedShots = readdirSync(join(outputDir, 'screenshots'))
+    .filter((name) => /\.(png|jpe?g|webp)$/i.test(name))
+    .sort();
+  console.log(
+    `Lantern Tide hand-in written to ${outputDir} ` +
+      `(dossier.json ${dossierBytes} bytes, ${copiedShots.length} screenshots: ${copiedShots.join(', ')})`,
+  );
 }
 
 main();
